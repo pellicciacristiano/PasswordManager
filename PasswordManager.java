@@ -143,4 +143,43 @@ public class PasswordManager {
         }
         System.out.println("--------------------------\n");
     }
+
+    // Elimina una credenziale dal database
+    public void removePassword(String sito) throws Exception {
+        String siteIndex = CryptoUtils.computeSiteIndex(this.hmacKey, sito);
+        
+        // Rimuove l'entry se l'indice HMAC corrisponde
+        boolean rimosso = database.removeIf(c -> c.siteIndex.equals(siteIndex));
+
+        if (rimosso) {
+            saveDatabase();
+            System.out.println("Credenziale eliminata in modo permanente.");
+        } else {
+            System.out.println("Errore: Nessuna credenziale trovata per il sito '" + sito + "'.");
+        }
+    }
+
+    // Aggiorna la password di un sito esistente
+    public void updatePassword(String sito, String nuovaPassword) throws Exception {
+        String siteIndex = CryptoUtils.computeSiteIndex(this.hmacKey, sito);
+
+        for (int i = 0; i < database.size(); i++) {
+            if (database.get(i).siteIndex.equals(siteIndex)) {
+                // Genera una nuova DEK per garantire massima freschezza crittografica
+                SecretKey entryDek = CryptoUtils.generateAESKey();
+                
+                String dekCifrata = CryptoUtils.encryptToBase64(entryDek.getEncoded(), this.vaultKey, AAD_DEK);
+                String sCifrato = CryptoUtils.encryptToBase64(sito, entryDek, AAD_SITE);
+                String pCifrata = CryptoUtils.encryptToBase64(nuovaPassword, entryDek, CryptoUtils.normalizeSite(sito).getBytes(StandardCharsets.UTF_8));
+                
+                // Sostituisce la vecchia entry con quella nuova e aggiornata
+                database.set(i, new Entry(siteIndex, dekCifrata, sCifrato, pCifrata));
+                
+                saveDatabase();
+                System.out.println("Password aggiornata con successo.");
+                return;
+            }
+        }
+        System.out.println("Errore: Nessuna credenziale trovata per il sito '" + sito + "'.");
+    }
 }

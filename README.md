@@ -1,4 +1,4 @@
-# Password Manager (Java)
+# Password Manager CLI (Java)
 
 Gestore di password da riga di comando, cifrato end-to-end con AES-256-GCM. Tutte le credenziali sono cifrate a riposo; l'unico segreto richiesto per l'accesso è la Master Password, mai salvata su disco.
 
@@ -79,6 +79,8 @@ Ogni cifratura è salvata come `IV (12 byte) || ciphertext || tag`, codificata i
 - Sblocco tramite Master Password (fallimento silenzioso e generico se errata)
 - Aggiunta credenziale con controllo duplicati via blind index
 - Stampa di tutte le credenziali, con isolamento dei fallimenti: un'entry corrotta non blocca la lettura delle altre
+- Aggiornamento password di un sito esistente, con rotazione della DEK ad ogni update (igiene crittografica: limita l'esposizione della vecchia chiave)
+- Eliminazione di una credenziale tramite blind index, senza decifrare l'entry
 
 ## Come si usa
 
@@ -92,7 +94,9 @@ Al primo avvio viene creato `database_password.txt` nella cartella corrente. Men
 ```
 1. Aggiungi credenziale
 2. Leggi credenziali
-3. Esci
+3. Aggiorna password
+4. Elimina credenziale
+5. Esci
 ```
 
 ## Percorso di evoluzione del progetto
@@ -101,12 +105,13 @@ Il codice è passato per tre iterazioni principali:
 
 1. **Versione iniziale**: gerarchia KEK→MK→DEK-per-entry con PBKDF2 e AAD, ma priva di indicizzazione (ricerca lineare) e di alcune comodità CLI.
 2. **Refactor intermedio**: codice semplificato ma con due regressioni di sicurezza — KDF ridotto a un singolo SHA-256 (niente costo computazionale contro il brute-force) e DEK unica condivisa da tutto il vault (nessuna compartimentazione, nessun AAD).
-3. **Versione attuale**: PBKDF2 e gerarchia a tre livelli ripristinati, AAD reintrodotto su ogni cifratura, aggiunto il blind index HMAC per i duplicati e la gestione robusta degli errori per singola entry.
+3. **Versione precedente**: PBKDF2 e gerarchia a tre livelli ripristinati, AAD reintrodotto su ogni cifratura, aggiunto il blind index HMAC per i duplicati e la gestione robusta degli errori per singola entry.
+4. **Versione attuale**: aggiunte le operazioni di aggiornamento ed eliminazione di una credenziale, entrambe basate sul blind index. L'update rigenera la DEK dell'entry ad ogni chiamata.
 
 ## Limiti noti / possibili miglioramenti futuri
 
 - **Nessuna ricerca per sito**: la lettura decifra sempre l'intero vault; il `siteIndex` già presente potrebbe essere riusato per una ricerca diretta O(1).
-- **Nessun update/delete**: non è possibile modificare o rimuovere una credenziale esistente.
+- **Nessuna conferma prima dell'eliminazione**: `removePassword` cancella immediatamente e in modo permanente, senza un prompt di conferma.
 - **Nessun avviso di password riutilizzata** tra siti diversi.
 - **Integrità solo per riga**: GCM autentica ogni entry singolarmente, ma non impedisce la cancellazione o duplicazione di un'intera riga del file. Per una garanzia più forte servirebbe un MAC calcolato sull'intero file o una hash-chain tra le entry.
 - **`SecureRandom` istanziato ad ogni chiamata** invece di un'unica istanza statica riutilizzata: non insicuro, solo meno efficiente.
